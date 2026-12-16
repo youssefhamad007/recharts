@@ -755,6 +755,55 @@ describe('Brush in a chart with ZoomAndPan', () => {
   });
 });
 
+describe('dots at the edge of a zoomed chart', () => {
+  function clipRect(container: Element, id: string): { x: number; y: number; width: number; height: number } {
+    const rect = container.querySelector(`[id="${id}"] rect`);
+    assertNotNull(rect);
+    return {
+      x: Number(rect.getAttribute('x')),
+      y: Number(rect.getAttribute('y')),
+      width: Number(rect.getAttribute('width')),
+      height: Number(rect.getAttribute('height')),
+    };
+  }
+
+  function lineClipIds(container: Element): { line: string; dots: string } {
+    const dots = container.querySelector('.recharts-line-dots');
+    assertNotNull(dots);
+    const dotsId = dots.getAttribute('clip-path')?.match(/^url\(#(.*)\)$/)?.[1];
+    assertNotNull(dotsId);
+    return { line: dotsId.replace('clipPath-dots-', 'clipPath-'), dots: dotsId };
+  }
+
+  // The default dot has a radius of 3 and a stroke width of 2: 8 px across.
+  const DOT_SIZE = 8;
+
+  it('are drawn whole: the dots reach past the plot along the zoomed dimension only', () => {
+    const { container } = render(<ZoomedChart zoom={null} brush={<Brush startIndex={2} endIndex={5} />} />);
+    const ids = lineClipIds(container);
+    const line = clipRect(container, ids.line);
+    const dots = clipRect(container, ids.dots);
+
+    expect(dots.x).toBeCloseTo(line.x - DOT_SIZE / 2);
+    expect(dots.width).toBeCloseTo(line.width + DOT_SIZE);
+    expect(dots.y).toBe(line.y);
+    expect(dots.height).toBe(line.height);
+  });
+
+  it('are clipped exactly where the axis lets data overflow', () => {
+    const { container } = render(
+      <LineChart width={400} height={300} data={data}>
+        <XAxis dataKey="name" allowDataOverflow />
+        <Line dataKey="uv" isAnimationActive={false} />
+        <Brush startIndex={2} endIndex={5} />
+      </LineChart>,
+    );
+    const ids = lineClipIds(container);
+
+    expect(clipRect(container, ids.dots)).toEqual(clipRect(container, ids.line));
+  });
+});
+
 describe('Brush panorama', () => {
   function clipPaths(container: Element, selector: string): (string | null)[] {
     return Array.from(container.querySelectorAll(selector), curve => curve.getAttribute('clip-path'));
